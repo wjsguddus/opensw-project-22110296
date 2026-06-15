@@ -279,24 +279,16 @@
 </head>
 <body>
 
-<!-- ===================================================
-     네비게이션 바
-=================================================== -->
 <nav>
   <div class="logo">🃏 TCG 거래소</div>
   <div class="nav-links" id="navLinks">
-    <!-- 로그인 전 -->
     <button onclick="showPage('login')" id="nav-login">로그인</button>
     <button onclick="showPage('register')" id="nav-register">회원가입</button>
   </div>
 </nav>
 
-<!-- ===================================================
-     메인 컨텐츠
-=================================================== -->
 <main>
 
-  <!-- ─── 로그인 페이지 ─── -->
   <div class="page active" id="page-login">
     <div class="card" style="max-width:420px;margin:0 auto;">
       <h2>🔐 로그인</h2>
@@ -318,7 +310,6 @@
     </div>
   </div>
 
-  <!-- ─── 회원가입 페이지 ─── -->
   <div class="page" id="page-register">
     <div class="card" style="max-width:420px;margin:0 auto;">
       <h2>📝 회원가입</h2>
@@ -342,7 +333,6 @@
     </div>
   </div>
 
-  <!-- ─── 카드 검색 페이지 (구매자 메인) ─── -->
   <div class="page" id="page-search">
     <div class="card">
       <h2>🔍 카드 검색</h2>
@@ -358,13 +348,18 @@
         </select>
         <input type="number" id="searchMin" placeholder="최소 가격"/>
         <input type="number" id="searchMax" placeholder="최대 가격"/>
+        <select id="searchSort" onchange="doSearch()">
+          <option value="newest">최신 등록순</option>
+          <option value="priceAsc">가격 낮은순</option>
+          <option value="priceDesc">가격 높은순</option>
+          <option value="nameAsc">이름 가나다순</option>
+        </select>
         <button class="btn btn-primary" onclick="doSearch()">검색</button>
       </div>
       <div id="searchResults" class="card-grid"></div>
     </div>
   </div>
 
-  <!-- ─── 카드 등록 페이지 (판매자) ─── -->
   <div class="page" id="page-register-card">
     <div class="card" style="max-width:500px;margin:0 auto;">
       <h2>📦 카드 등록</h2>
@@ -409,7 +404,6 @@
     </div>
   </div>
 
-  <!-- ─── 나의 판매 카드 목록 (판매자) ─── -->
   <div class="page" id="page-my-cards">
     <div class="card">
       <h2>🃏 내 판매 목록</h2>
@@ -417,7 +411,6 @@
     </div>
   </div>
 
-  <!-- ─── 거래 내역 페이지 ─── -->
   <div class="page" id="page-orders">
     <div class="card">
       <h2>📋 거래 내역</h2>
@@ -425,7 +418,6 @@
     </div>
   </div>
 
-  <!-- ─── 메시지 페이지 ─── -->
   <div class="page" id="page-messages">
     <div class="card">
       <h2>💬 메시지</h2>
@@ -455,10 +447,12 @@
     </div>
   </div>
 
-  <!-- ─── 관리자 페이지 ─── -->
   <div class="page" id="page-admin">
     <div class="card">
       <h2>🛠️ 관리자 대시보드</h2>
+      <div style="margin-bottom: 15px; text-align: right;">
+        <button class="btn btn-success btn-sm" onclick="generateSampleCards()">⚡ 테스트용 샘플 카드 5개 생성</button>
+      </div>
       <div class="tabs">
         <button class="tab-btn active" onclick="showAdminTab('users', this)">회원 관리</button>
         <button class="tab-btn" onclick="showAdminTab('cards', this)">카드 관리</button>
@@ -472,9 +466,6 @@
 
 </main>
 
-<!-- ===================================================
-     구매 확인 모달
-=================================================== -->
 <div class="modal-overlay" id="buyModal">
   <div class="modal-box">
     <h3>🛒 구매 확인</h3>
@@ -486,9 +477,6 @@
   </div>
 </div>
 
-<!-- ===================================================
-     JavaScript – 전체 애플리케이션 로직
-=================================================== -->
 <script>
 // ============================================================
 //  유틸리티 함수
@@ -641,12 +629,10 @@ function doRegister() {
   }
 
   // 신규 사용자 등록
-  // 실제 서비스에서는 비밀번호를 해시화(bcrypt 등)해야 합니다.
-  // 여기서는 데모 목적으로 평문 저장합니다.
   const newUser = {
     id       : `${role}-${genId()}`,   // 역할 접두어 + 고유ID
     username,
-    password,                           // ⚠️ 실서비스에서는 반드시 해시화
+    password,                           
     role,                               // 0: 구매자, 1: 판매자, 2: 관리자
     banned   : false,
     createdAt: new Date().toISOString(),
@@ -767,7 +753,7 @@ function doRegisterCard() {
 }
 
 // ============================================================
-//  카드 검색 (구매자)
+//  카드 검색 & 정렬 기능 고도화
 // ============================================================
 
 /** 카드 검색 결과 렌더링 */
@@ -775,23 +761,36 @@ function renderSearch() {
   doSearch(); // 페이지 진입 시 전체 카드 표시
 }
 
-/** 검색 조건에 맞는 카드 필터링 및 표시 */
+/** 검색 조건에 맞는 카드 필터링, 정렬 및 표시 */
 function doSearch() {
   const name     = document.getElementById('searchName')?.value.trim().toLowerCase() || '';
   const rarity   = document.getElementById('searchRarity')?.value || '';
   const minPrice = parseInt(document.getElementById('searchMin')?.value) || 0;
   const maxPrice = parseInt(document.getElementById('searchMax')?.value) || Infinity;
+  // 추가된 정렬 값 가져오기 (기본값: 최신순)
+  const sortBy   = document.getElementById('searchSort')?.value || 'newest';
 
   const db = loadDB();
 
-  // available 상태인 카드만 표시 + 조건 필터링
-  const results = db.cards.filter(c => {
+  // 1. 조건 필터링
+  let results = db.cards.filter(c => {
     if (c.status !== 'available') return false;
     if (name   && !c.name.toLowerCase().includes(name)) return false;
     if (rarity && c.rarity !== rarity) return false;
     if (c.price < minPrice || c.price > maxPrice) return false;
     return true;
   });
+
+  // 2. 기능 추가: 정렬(Sort) 로직 실행
+  if (sortBy === 'newest') {
+    results.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)); // 최신순
+  } else if (sortBy === 'priceAsc') {
+    results.sort((a, b) => a.price - b.price); // 가격 낮은순
+  } else if (sortBy === 'priceDesc') {
+    results.sort((a, b) => b.price - a.price); // 가격 높은순
+  } else if (sortBy === 'nameAsc') {
+    results.sort((a, b) => a.name.localeCompare(b.name, 'ko')); // 이름 오름차순
+  }
 
   const container = document.getElementById('searchResults');
   if (!results.length) {
@@ -1108,11 +1107,9 @@ let currentMsgTab = 'inbox'; // 현재 활성 탭
 /** 메시지 탭 전환 */
 function showMsgTab(tab, btn) {
   currentMsgTab = tab;
-  // 탭 버튼 활성화 표시
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
 
-  // 각 탭 패널 표시/숨김
   document.getElementById('msgInbox').style.display = tab === 'inbox' ? 'block' : 'none';
   document.getElementById('msgSent').style.display  = tab === 'sent'  ? 'block' : 'none';
   document.getElementById('msgSend').style.display  = tab === 'send'  ? 'block' : 'none';
@@ -1212,7 +1209,6 @@ function doSendMessage() {
   db.messages.push(newMsg);
   saveDB(db);
 
-  // 전송 후 폼 초기화
   document.getElementById('msgTo').value      = '';
   document.getElementById('msgOrderId').value = '';
   document.getElementById('msgContent').value = '';
@@ -1364,13 +1360,53 @@ function adminDeleteCard(cardId) {
 }
 
 // ============================================================
+//  기능 추가: 테스트용 샘플 데이터 자동 생성 로직
+// ============================================================
+function generateSampleCards() {
+  const db = loadDB();
+  
+  // 샘플 데이터 배열 정의
+  const samples = [
+    { name: "리자몽 VMAX", rarity: "Secret Rare", condition: "Mint (PSA 10)", price: 150000, desc: "뽑자마자 바로 슬리브에 넣은 무하자 S급 카드입니다." },
+    { name: "피카츄 VMAX", rarity: "Ultra Rare", condition: "Near Mint (NM)", price: 55000, desc: "뒷면 모서리에 미세한 백화 있습니다. 사진 확인해주세요." },
+    { name: "뮤츠 GX", rarity: "Secret Rare", condition: "Mint (PSA 10)", price: 210000, desc: "해외 직구 본 정품입니다. 상태 최상 보장." },
+    { name: "블랙 매지션", rarity: "Rare", condition: "Lightly Played (LP)", price: 12000, desc: "연식이 있어 플레이용으로 추천해 드립니다." },
+    { name: "푸른 눈의 백룡", rarity: "Ultra Rare", condition: "Moderately Played (MP)", price: 35000, desc: "중앙 부분 미세한 휘어짐 현상 있습니다." }
+  ];
+
+  // 각 데이터를 포맷팅하여 가상 DB에 밀어넣기
+  samples.forEach((s, index) => {
+    const cardId = 'sample-' + genId() + index;
+    // 중복 생성 방지 체크
+    if (!db.cards.find(c => c.name === s.name && c.sellerName === "sample_seller")) {
+      db.cards.push({
+        id: cardId,
+        sellerId: "1-sampleSeller",
+        sellerName: "sample_seller",
+        name: s.name,
+        rarity: s.rarity,
+        condition: s.condition,
+        price: s.price,
+        imageUrl: null,
+        description: s.desc,
+        status: 'available',
+        createdAt: new Date(Date.now() - index * 60000).toISOString() // 정렬 체감을 위해 분 단위 차이를 둠
+      });
+    }
+  });
+
+  saveDB(db);
+  alert("테스트용 샘플 카드 5개가 가상 데이터베이스에 등록되었습니다!\n'카드 검색' 또는 '카드 목록' 탭에서 확인해 보세요.");
+  renderAdmin();
+}
+
+// ============================================================
 //  앱 초기화 – 페이지 로드 시 실행
 // ============================================================
 (function init() {
   const user = getCurrentUser();
   updateNav();
 
-  // 이미 로그인된 상태라면 역할에 맞는 페이지로 바로 이동
   if (user) {
     const defaultPage = ['search', 'register-card', 'admin'][user.role] || 'search';
     showPage(defaultPage);
